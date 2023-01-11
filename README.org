@@ -1,0 +1,184 @@
+#+TITLE: Relazione Progetto Matrice3D
+#+AUTHOR: Plebani Nicolo' 844837 n.plebani3@campus.unimib.it
+
+
+* Classe cube
+
+La classe implementa un cubo, ovvero, una matrice tridimensionale.
+La classe in questione e' un container di valori generici di tipo T, quindi templata.
+Il parametro T definisce il tipo di dato delle singole celle del cubo.
+Al fine di mantenere la classe nella sua forma piu' generica possibile, e' stato fornito,
+per la funzionalita' di uguaglianza un funtore E templato di egualita'.
+
+** Struttura
+
+Internamente il cubo viene rappresentato mediante un array dinamico.
+La scelta e' stata fatta per una questione di ottimizzazione della memoria,
+e per una migliore facilita' di gestione della suddetta.
+Gestire un puntatore e' piu' semplice che averne 3.
+Effettuare un'unica allocazione di memoria contigua garantisce migliori tempi di accesso
+alla stessa, dato che molte parti del sottosistema di memoria beneficiano del locality of reference.
+E' quindi possibile beneficiare della contiguità sia a livello di cache che a livello di dimensione della pagina di memoria.
+Si evince dunque che l'array dinamico sia logicamente partizionato mediante l'uso di indici,
+uno per le pagine (z), uno per le righe (y) e uno per le colonne (x).
+La struttura logica e' la sottostante:
+p1{ r1[ c1() c2() c3() c4()] r2[c1() c2() c3() c3()] }  p2{ ... } ...
+Vi sono offset di pagina, offset di riga e offset di colonna.
+
+**** Formula calcolo indice logico
+
+/indice_logico = page * row_size * column_size + row * column_size + column/
+
+** Attributi della classe
+
+Gli attributi usati sono i seguenti
+- _equality funtore di egualita' tra due valori contenuti nel cubo
+- _cube il puntatore all'array dinamico rappresentante la struttura logica del cubo.
+- _size il numero di elementi contenuti nel cubo.
+- _z il numero di pagine.
+- _y il numero di righe per pagina.
+- _x il numero di colonne per pagina.
+Il numero degli elementi _size poteva essere ricalcolato all'occorrenza, ma dato che il suo salvataggio non comporta un eccessivo utilizzo di risorse ne per lo spazio in memoria, ne per l'aggiornamento del dato, ho preferito definirlo come attributo di classe.
+Il vantaggio e' che se dovessero essere fatte un numero elevato di richieste al metodo *size* lo sforzo computazionale e' minimo (non viene svolto il prodotto delle tre dimensioni).
+
+** Metodi
+
+*** Sezione private
+
+- Il metodo *clear* si occupa della deallocazione di tutte le risorse della classe allocate dinamicamente. Lanciato dal *distruttore*, al termine della sua esecuzione si ottiene un cubo vuoto, di dimensione zero.
+- Il metodo *index* e' determinante al funzionamento della struttura logica costruita sopra l'array dinamico _cube.
+  Accetta in ingresso una tripla (z, y, x) ossia (pagina, riga, colonna), che indica a quale valore nel cubo accedere.
+  Ritorna un indice logico che permette di accedere alla giusta cella di memoria dell'array dinamico _cube.
+  Questo metodo definisce l'accesso page-wise e row-wise.
+
+*** Sezione public
+
+**** Fondamentali
+
+- Il *costruttore di default* che istanzia un cubo vuoto.
+- Il primo *costruttore secondario* che istanzia un cubo in base alle dimensioni passate come parametro z pagine, y righe e x colonne. _I valori del cubo non sono inizializzati._
+- Il secondo *costruttore secondario* che istanzia un cubo in base alle dimensioni passate come parametro z pagine, y righe e x colonne. Come parametro riceve anche un valore di inizializzazione init che verra' assegnato ad ogni cella del cubo
+- Il terzo *costruttore secondario* che istanzia un cubo di tipo T a partire da un generico cobo di tipo Q. Se e' possibile effettuare la conversione da Q a T, il nuovo cubo avra' le stesse dimensioni del generico Q e conterra' i valori convertiti da Q a T. Sfrutta il metodo *fill*.
+- Il *costruttore di copia* che copia i valori di un altro cubo dello stesso tipo.
+- L'operatore di assegnamento *operator=*, dopo aver fatto il controllo dell'autoassegnamento, sfrutta il costruttore di copia e il meotodo swap per effettuare l'assegnamento.
+- Il *distruttore* semplicemente richiama il metodo *clear* che effettua le operazioni necessarie al rispetto del pattern RAII.
+
+**** Confronto
+
+_Progettualmente il confronto puo' esser effettuato solo su cubi dello stesso generico tipo T._
+
+- L'operatore di uguaglianza *operator==*, sfrutta il funtore E di equality per verificare se due cubi contengono gli stessi valori mediante la policy E fornita durante la costruzione  dell'istanza. Prima viene effettuato un controllo sulle dimensioni dei due cubi, se combaciano allora si passa al controllo dei valori.
+- L'operatore di disuguaglianza *operator!=* sfrutta l'operatore di uguaglianza *operator==* ed effettua una negazione sul suo risultato.
+
+**** Getter and Setters
+
+- Getter/Setter *operator()* fornisce un metodo per accedere ai dati contenuti nel cubo.
+  Riceve in ingresso z la pagina, y la riga e x la colonna alla quale si vuole accedere.
+  Ritorna un reference del valore contenuto, quindi ammette la modifica del valore nel cubo.
+- Getter *operator()* come per il punto precedente, questo effettua la stesse operazioni, l'unica differenza sta nel valore di ritorno che e' un reference costante.
+- Getter/Setter metodo *value* fornisce un metodo per accedere ai dati contenuti nel cubo. (c++ style)
+  Riceve in ingresso z la pagina, y la riga e x la colonna alla quale si vuole accedere.
+  Ritorna un reference del valore contenuto, quindi ammette la modifica del valore nel cubo.
+- Getter metodo *value* come per il punto precedente, effettua le stesse operazioni, l'unica differenza sta nel valore di ritorno che e' un reference costante
+
+Per i metodi *operator()* e *value* se gli indici passati eccedono i limiti del cubo viene lanciata una index_out_of_bounds exception
+
+- Getter metodo *size* ritorna per copia il numero di elementi contenuti nel cubo
+- Getter metodo *page_size* ritorna per copia il numero di pagine presenti nel cubo
+- Getter metodo *row_size* ritorna per copia il numero di righe per pagina presenti nel cubo.
+- Getter metodo *column_size* ritorna per copia il numero di colonne per pagina presenti nel cubo
+
+**** Funzionali
+
+- Il metodo *slice* che istanzia un nuovo sotto-cubo a partire dall'istanza this.
+  Vengono presi in input indici "da, a" (z1, z2), (y1, y2), (x1, x2).
+  Viene effettuato un primo controllo su ogni coppia di indici per assicurare che non eccedano i limiti della struttura logica dell'array dinamico, si lancia un'eccezione altrimenti.
+  Il controllo relativo alla "scavallatura" delle coppie di indici viene passato al secondo *costruttore secondario*, banalmente non posso creare un sub-cube di dimensione 0 o negativa.
+  Controlli passati si avvia un triplo ciclo for che cerca di minimizzare lo sforzo computazionale del processore e del relativo uso di risorse, calcolando gli offset prima di entrare in ogni iterazione. Si abbattono cosi' il numero di moltiplicazioni richieste per il calcolo di ogni indice da copiare.
+  Il ciclo for piu' interno svolge l'operazione di assegnamento tra gli elementi di sub-cube e this.
+- Il metodo *fill* riempie il cubo corrente con valori presi, mediante iteratori di inizio e fine, da una generico altro container.
+  _Progettualmente il metodo funziona solo se la dimensione del cube coincide con la dimensione della generica collezione. Viene lanciata un'eccezione altrimenti._
+  Il controllo della dimensioni non puo' essere fatto a all'inizio del metodo.
+  Questo perche' siccome non ho conoscenza del tipo di iteratori passati in ingresso, non sono a conoscenza della possibilita' o meno di compiere operazioni di sottrazione per poter ricavare il numero di elementi.
+  Per evitare di sprecare tempo a contare gli elementi della generica collezione, creo un cubo tmp a parire da this. Istanzio due iteratori per tmp, e effettuo un'iterazione che copia gli elementi della generica collezione (mediante i suoi iteratori) nel cubo tmp (mediante i suoi iteratori).
+  L'iterazione termina appena uno dei due iteratori arriva alla propria fine.
+  Ora se la dimensione delle due collezioni e' identica, gli iteratori coincideranno con la loro fine, allora assegno tmp a *this altrimenti viene lanciata un'eccezione.
+
+**** Iteratori
+
+L'iterazione del cubo avviene page-wise e row-wise, ossia per ogni pagina itera tutte le colonne della prima riga, poi passa alla seconda ... finite le righe della pagina, passa alla successiva.
+_Data la natura del nostro container, che permette l'accesso randomico tramite indici, implemento un random access iterator._
+_Data la struttura del cubo, basato su un array dinamico partizionato page-wise e row-wise, prima si accedera' alla cella (0, 0, 0), (0, 0, 1) ... (0, 0, n), successivamente (0, 1, 0), cosi' a seguire._
+_Si e' diciso quindi di non implementare alcuna classe iterator, visto che un puntatore e' anche un iteratore randomico, ma di sfruttare i typedef per definire un puntatore normale e uno const ai valori generici contenuti._
+Si implementano dunque i metodi begin e end relativi.
+- Il metodo *begin* ritorna un iteratore all'inizio del cubo indice (0, 0, 0),
+  che coincide con il puntatore all'array dinamico.
+- Il metodo *end* ritorna un iteratore alla fine del cubo indice (_z, _y, _x),
+  che coincide con la fine dell'array dinamico, ossia _cube + _size.
+- Il metodo *begin const* ritorna un const_iteratore all'inizio del cubo indice (0, 0, 0), che coincide con l'array dinamico. Gli elementi iterati sono costanti.
+- Il metodo *end const* ritorna un iteratore costante alla fine del cubo indice (_z, _y, _x), che coincide con la fine dell'array dinamico, ossia _cube + _size. Gli elementi iterati sono costanti.
+
+**** Utility
+
+- Il metodo swap effettua la swap membro a membro tra this e un cube passato come parametro. Metodo di grande utilita' sia per i metodi della classe stessa che per l'utente finale.
+- Operatore di stream *<<* facilita le operazione di testing e debug, e' stato ridefinto per stampare il cubo a "pagine" dove ogni pagina rappresenta una matrice bidimensionale.
+
+**** Global
+
+- La funzione *transform* di scope globale riceve in ingresso un cubo T e un funtore F, ritorna un nuovo cubo di tipo Q i cui elementi sono ottenuti applicando il funtore F agli elementi del cubo T. Vengono sfruttati gli iteratori.
+
+* Exceptions
+
+La classe cube utilizza delle eccezioni custom per garantire la coerenza dello stato dell'istanza del cubo e per prevenire operazioni scorrette.
+Le eccezioni usate sono le seguenti:
+- bad_build_size lanciata se si tenta di costruire un cubo di dimensioni minori o uguali a 0
+- index_out_of_bounds lanciata se si tenta di accedere a un indice (z, y, x) che ecceda i limiti del cubo.
+- containers_size_not_match lanciata se si tenta di riempire un cubo mediante il metodo *fill* e la dimensione delle due collezioni non coincide.
+
+* Testing
+
+Nel file main.cpp sono stati definiti diversi test per la classe cube, raggruppati in funzioni globali. I test sono stati fatti con delle assert, dato che si utilizzano per verificare, durante lo sviluppo, condizioni che non dovrebbero mai essere false se tutto il codice e' corretto.
+Ho preferito non mostrare delle stampe in output, sarebbe risultato eccessivamente caotico.
+
+** Tests
+
+I test sono raggruppati secondo la funzionalita' come segue:
+- test_ctor
+- test_cctor
+- test_opeq
+- test_swap
+- test_fill
+- test_slice
+- test_transform
+- test_iterators
+- test_functor_eq1
+- test_conversion
+
+** Tipi testati
+
+- int
+- double
+- vector<int>
+- vector<double>
+- char*
+- std::string
+- person
+- cube<double>
+
+** Strumenti utilizzati
+
+La fase di testing e' stata svolta solo su GNU/Linux ArchLinux.
+Ho utilizzato il compilatore g++ (versione 12.2.0-1), gnu make (versione 4.4-1) e valgrind (versione 3.19.0-5).
+
+* Doxyfile
+
+Il file Doxyfile e' molto semplice e permette di generare documentazione HTML sfruttando i commenti del codice.
+
+* Makefile
+
+Per la compilazione utilizzo l'opzione -std=c++0x di g++ per forzare l'uso di c++11, e il flag -Wall per la stampa di messaggi di warning.
+Il Makefile è stato arricchito con alcune funzioni PHONY utili durante lo sviluppo:
+- *clear* elimina i file .o e .exe prodotti dal compilatore
+- *docs* richiama doxygen per la creazione della documentazione
+- *run* esegue direttamente il main.exe al termine della compilazione
+- *mem* esegue valgrind per analizzare il main.exe dopo la compilazione.
